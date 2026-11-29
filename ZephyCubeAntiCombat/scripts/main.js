@@ -141,7 +141,6 @@ function endProtection(p, announce) {
 }
 function tagCombat(p) {
     if (!S.combat || exempt(p)) return;
-    if (isProtected(p)) endProtection(p, true); // fighting ends spawn protection
     const was = inCombat(p);
     combat.set(p.id, Date.now() + S.seconds * 1000);
     try { p.addTag(TAG); if (S.claimBlock) p.addTag(TAG_CLAIM); else p.removeTag(TAG_CLAIM); } catch { }
@@ -185,7 +184,11 @@ function mayFightOnPveDay(p) { try { return pvpOn(p) || p.hasTag(TAG_PVPDAY_BYPA
 const pvpPending = new Map(); // player id -> { on, at }
 function requestPvp(p, on) {
     if (!S.pvpDays) return "PvP / PvE days are not turned on on this server.";
-    if (pvpOn(p) === on && !pvpPending.has(p.id)) return `Your PvP is already ${on ? "on" : "off"}.`;
+    if (pvpOn(p) === on) {
+        if (!pvpPending.delete(p.id)) return `Your PvP is already ${on ? "on" : "off"}.`;
+        return `§eSwitch cancelled: your PvP stays ${on ? "§con" : "§aoff"}§e.`;
+    }
+    if (pvpPending.get(p.id)?.on === on) return `Your PvP is already turning ${on ? "on" : "off"}.`;
     if (!on && inCombat(p)) return "You cannot turn PvP off while in combat.";
     if (S.toggleDelay === 0) { applyPvp(p, on); return undefined; }
     pvpPending.set(p.id, { on, at: Date.now() + S.toggleDelay * 1000 });
@@ -321,13 +324,38 @@ world.beforeEvents.playerBreakBlock.subscribe((ev) => {
         system.run(() => sayOnce(p, "build", "§cYou cannot break blocks in this safezone.", 20));
     } catch { }
 });
+// buckets and fire are not block placements: block them in build safezones before they happen
+const NO_BUILD_ITEMS = ["minecraft:flint_and_steel", "minecraft:fire_charge"];
+const FACE = { Up: [0, 1, 0], Down: [0, -1, 0], North: [0, 0, -1], South: [0, 0, 1], West: [-1, 0, 0], East: [1, 0, 0] };
+world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
+    try {
+        const id = ev.itemStack?.typeId ?? "";
+        if (!(id.endsWith("_bucket") || id === "minecraft:bucket" || NO_BUILD_ITEMS.includes(id))) return;
+        const p = ev.player, b = ev.block, d = FACE[ev.blockFace] ?? [0, 0, 0];
+        if (isStaff(p)) return;
+        const l = b.location, next = { x: l.x + d[0], y: l.y + d[1], z: l.z + d[2] };
+        if (!zoneAt(b.dimension.id, l, "build") && !zoneAt(b.dimension.id, next, "build")) return;
+        ev.cancel = true;
+        system.run(() => sayOnce(p, "build", "§cYou cannot do that in this safezone.", 20));
+    } catch { }
+});
 world.afterEvents.playerPlaceBlock.subscribe((ev) => {
     try {
         const p = ev.player, b = ev.block;
         if (isStaff(p) || !zoneAt(b.dimension.id, b.location, "build")) return;
         const typeId = b.typeId;
+        let refund;
+        try { refund = b.getItemStack(1); } catch { }
+        if (!refund) try { refund = new ItemStack(typeId, 1); } catch { }
+        // two-block placements (doors, tall flowers): clear the other half too, without a drop
+        for (const o of [b.above(), b.below()]) { try { if (o?.typeId === typeId) o.setType("minecraft:air"); } catch { } }
         b.setType("minecraft:air");
-        try { p.getComponent("minecraft:inventory")?.container?.addItem(new ItemStack(typeId, 1)); } catch { }
+        if (refund) {
+            try {
+                const left = p.getComponent("minecraft:inventory")?.container?.addItem(refund);
+                if (left) p.dimension.spawnItem(left, p.location);
+            } catch { }
+        }
         sayOnce(p, "build", "§cYou cannot place blocks in this safezone.", 20);
     } catch { }
 });
@@ -352,7 +380,7 @@ system.runInterval(() => {
             const pe = prot.get(p.id);
             if (pe !== undefined) {
                 if (now >= pe || S.spawnProt === 0) endProtection(p, true);
-                else if (S.countdown && tick % 10 === 0) p.onScreenDisplay.setActionBar(`§aSpawn protection: ${fmt(secs(pe - now))}`);
+                else if (S.countdown && tick % 10 < 2) p.onScreenDisplay.setActionBar(`§aSpawn protection: ${fmt(secs(pe - now))}`);
             }
             // combat
             const e = combat.get(p.id);
@@ -362,10 +390,10 @@ system.runInterval(() => {
             if (S.elytra) takeOffElytra(p);
             if (!S.claimBlock && p.hasTag(TAG_CLAIM)) p.removeTag(TAG_CLAIM);
             if (S.claimBlock && !p.hasTag(TAG_CLAIM)) p.addTag(TAG_CLAIM);
-            if (S.countdown && tick % 10 === 0) p.onScreenDisplay.setActionBar(`§cCombat: ${fmt(secs(e - now))}`);
+            if (S.countdown && tick % 10 < 2) p.onScreenDisplay.setActionBar(`§cCombat: ${fmt(secs(e - now))}`);
             if (S.reminder && tick % (S.reminderEvery * 20) < 2) say(p, `§cYou are still in combat (${fmt(secs(e - now))} left).`);
             // teleport lock: a jump of more than 20 blocks (or another dimension) in 4 ticks is sent back
-            if (tick % 4 === 0) {
+            if (tick % 4 < 2) {
                 const l = p.location, d = p.dimension.id, last = lastPos.get(p.id);
                 if (S.noTeleport && last && (last.d !== d || Math.hypot(l.x - last.x, l.y - last.y, l.z - last.z) > 20)) {
                     p.teleport({ x: last.x, y: last.y, z: last.z }, { dimension: world.getDimension(last.d) });
@@ -498,6 +526,8 @@ world.beforeEvents.playerLeave.subscribe(({ player }) => {
 });
 world.afterEvents.playerLeave.subscribe((ev) => {
     combat.delete(ev.playerId); warned.delete(ev.playerId); lastPos.delete(ev.playerId); pvpPending.delete(ev.playerId);
+    prot.delete(ev.playerId); killedByPlayer.delete(ev.playerId);
+    for (const k of throttle.keys()) if (k.startsWith(`${ev.playerId}|`)) throttle.delete(k);
 });
 
 function kick(p, reason) {
