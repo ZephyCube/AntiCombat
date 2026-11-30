@@ -1,12 +1,12 @@
-// ZephyCube chat look (same file in every pack, only TAGS differs). Applies to every chat message and title this
-// pack sends: "[ZephyCube] text" with gray brackets, a gold name, white text, §p highlights; red stays red.
+// Chat look (same file in every pack, only PREFIX and TAGS differ). Applies to every chat message and title this
+// pack sends: "[!] [Combatlog] text": gray brackets, a yellow "!", the pack name and text in white, §p highlights; red stays red.
 // Titles are bold gold, subtitles white. Action bars are not touched.
 import * as mc from "@minecraft/server";
 
 const { world, Player, ScreenDisplay } = mc;
 
-const PREFIX = "§7[§6ZephyCube§7]§r ";
-const TAGS = ["Combat"]; // old "[Tag]" lead-ins that the prefix replaces
+const PREFIX = "§7[§e!§7] [§fCombatlog§7]§r ";
+const TAGS = ["Combat", "AntiCombat", "Combatlog"]; // old "[Tag]" lead-ins that the prefix replaces
 const CODE = /§[0-9a-fg-v]/g;
 const TAG_RE = TAGS.length
   ? new RegExp("^((?:§[0-9a-v])*)\\[(?:§[klmnor0-9a-v])*(?:" + TAGS.map((t) => [...t].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(?:§[0-9a-v])*")).join("|") + ")(?:§[0-9a-v])*\\](?:§r)?:?")
