@@ -5,7 +5,7 @@ import {
 } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 
-// ZephyCube AntiCombat (formerly ZephyCube Combat). Stable API only.
+// Combatlog (formerly ZephyCube AntiCombat / ZephyCube Combat). Stable API only.
 //  Combat tag: hitting or being hit by another player (damage that went through) puts both in combat for
 //  `seconds` seconds. While in combat the rules below apply. Logging out in combat is punished.
 //  Anti combat log features follow "Anti Combat Log" by GamerDos (rewritten, no code copied).
