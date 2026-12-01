@@ -1,4 +1,4 @@
-# Combatlog 1.2.0
+# Combatlog 1.3.0
 
 Combat timer, anti combat log and PvP / PvE days. Stable Script API only (`@minecraft/server` 2.8.0, `@minecraft/server-ui` 2.0.0). No other pack needed. The anti combat log features follow "Anti Combat Log" by GamerDos (rewritten for this pack, no code copied).
 
@@ -7,7 +7,7 @@ Combat timer, anti combat log and PvP / PvE days. Stable Script API only (`@mine
 * Exempt from the combat tag: staff (tag `admin`, `moderator` or `mod`, or operator permission), players with the tag `zc:combat_bypass`, CrossBlades duelists and spectators. A staff attacker tags nobody.
 
 ## Features (modules)
-`/zc:combatmodules` opens the settings menu (pages: Combat timer, Rules in combat, Combat logging, PvP / PvE days, Safezones, Item blacklist). From the console it prints the settings. `/zc:combatmodules <module> on|off` also works. Saved in the world.
+`/zc:combatmodules` opens the settings menu: page 1 lists the categories (Combat timer, Rules in combat, Combat logging, PvP / PvE days, Safezones, Item blacklist), page 2 the settings of one category; saving or closing it goes back to page 1. From the console it prints the settings. Its permission tags show up in the Essentials `/zc:perms` menu and its menu in `/zc:modules` (when Essentials is installed). `/zc:combatmodules <module> on|off` also works. Saved in the world.
 
 | Module | Default | What it does |
 | --- | --- | --- |

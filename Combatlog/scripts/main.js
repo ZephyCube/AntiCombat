@@ -4,6 +4,7 @@ import {
     CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType
 } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
+import { announcePerms, announceModules } from "./registry.js";
 
 // Combatlog (formerly ZephyCube AntiCombat / ZephyCube Combat). Stable API only.
 //  Combat tag: hitting or being hit by another player (damage that went through) puts both in combat for
@@ -684,17 +685,26 @@ const PAGES = [
     { name: "Safezones", open: pageZones },
     { name: "Item blacklist", open: pageBlacklist },
 ];
+// Page 1 lists the categories, page 2 is the settings of one category; saving or closing page 2 goes back to page 1.
 async function openSettings(p) {
-    const f = new ActionFormData().title("Combat").body(`Combat timer ${onOff(S.combat)} (${S.seconds}s). PvP / PvE days ${onOff(S.pvpDays)}${S.pvpDays ? `, today is a ${isPveDay() ? "PvE" : "PvP"} day` : ""}.`);
-    for (const pg of PAGES) f.button(pg.name);
-    const r = await showForm(p, f);
-    if (!r || r.canceled || r.selection === undefined) return;
-    if (await PAGES[r.selection].open(p)) {
-        saveSettings();
-        if (!S.combat) for (const q of world.getAllPlayers()) if (combat.has(q.id)) endCombat(q, false);
-        say(p, `Combat settings saved (${PAGES[r.selection].name}).`);
+    for (let guard = 0; guard < 50 && p.isValid; guard++) {
+        const f = new ActionFormData().title("Combatlog modules").body(`Combat timer ${onOff(S.combat)} (${S.seconds}s). PvP / PvE days ${onOff(S.pvpDays)}${S.pvpDays ? `, today is a ${isPveDay() ? "PvE" : "PvP"} day` : ""}. Pick a category.`);
+        for (const pg of PAGES) f.button(pg.name);
+        const r = await showForm(p, f);
+        if (!r || r.canceled || r.selection === undefined || !PAGES[r.selection]) return;
+        if (await PAGES[r.selection].open(p)) {
+            saveSettings();
+            if (!S.combat) for (const q of world.getAllPlayers()) if (combat.has(q.id)) endCombat(q, false);
+            say(p, `Combat settings saved (${PAGES[r.selection].name}).`);
+        }
     }
 }
+// shown in /zc:perms and /zc:modules (Essentials)
+announcePerms("Combatlog", [
+    { tag: TAG_BYPASS, label: "Combat bypass: never combat tagged" },
+    { tag: TAG_PVPDAY_BYPASS, label: "PvE-day PvP bypass: can hit and be hit on PvE days" },
+]);
+announceModules("Combatlog", "zc:combatmodules", openSettings);
 async function openPvpMenu(p) {
     if (!S.pvpDays) { say(p, "PvP / PvE days are not turned on on this server."); return; }
     const pend = pvpPending.get(p.id);
