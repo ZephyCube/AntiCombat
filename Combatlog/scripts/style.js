@@ -1,10 +1,14 @@
-// Chat look (same file in every pack, only NAME and TAGS differ). Applies to every chat message and title this
-// pack sends: "[!] [Combatlog] text" with gray brackets, a yellow "!", a white pack name, white text, §p highlights;
-// red stays red. A message that already starts with the "[!]" mark is sent as it is.
-// Titles are bold gold, subtitles white. Action bars are not touched.
+// Chat look (same file in every pack, only NAME and TAGS differ).
+// Chat: every chat message this pack sends goes through tagged(): `player.sendMessage(tagged(text))`. It gives
+// "[!] [Combatlog] text" with gray brackets, a yellow "!", a white pack name, white text, §p highlights; red stays
+// red. A message that already starts with the "[!]" mark is left as it is.
+// Chat is NOT patched on Player.prototype: on BDS the packs share that patch (each pack wraps the one before it), so a
+// patched pack tagged other packs' messages with its own name. Each pack now adds only its own tag.
+// Titles are bold gold, subtitles white (patched, the same in every pack, so sharing it does no harm). Action bars are
+// not touched.
 import * as mc from "@minecraft/server";
 
-const { world, Player, ScreenDisplay } = mc;
+const { ScreenDisplay } = mc;
 
 const NAME = "Combatlog";
 const MARK = "§7[§e!§7]";
@@ -15,7 +19,7 @@ const TAG_RE = TAGS.length
   ? new RegExp("^((?:§[0-9a-v])*)\\[(?:§[klmnor0-9a-v])*(?:" + TAGS.map((t) => [...t].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(?:§[0-9a-v])*")).join("|") + ")(?:§[0-9a-v])*\\](?:§r)?:?")
   : null;
 
-function styleChat(msg) {
+export function tagged(msg) {
   if (typeof msg !== "string") {
     // RawMessage / array: put the prefix in front, leave the content alone
     if (msg && typeof msg === "object") {
@@ -57,8 +61,6 @@ function patch(proto, name, fn) {
   } catch {}
 }
 
-patch(Player?.prototype, "sendMessage", (a) => { a[0] = styleChat(a[0]); return a; });
-patch(Object.getPrototypeOf(world), "sendMessage", (a) => { a[0] = styleChat(a[0]); return a; });
 patch(ScreenDisplay?.prototype, "setTitle", (a) => {
   a[0] = styleTitle(a[0]);
   try { if (a[1] && typeof a[1].subtitle === "string") a[1] = { ...a[1], subtitle: "§f" + a[1].subtitle.replace(CODE, "") }; } catch {}
