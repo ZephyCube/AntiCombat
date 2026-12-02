@@ -7,6 +7,9 @@
 //                        load order of the packs does not matter.
 //   zc:modules_open      {"addon":"Border","player":"<player id>"} asks that pack to open its modules menu for that
 //                        player (used by /zc:modules in Essentials).
+//   zc:audit             player|action|target|detail: a staff action (a setting changed, a command run). Essentials
+//                        writes it to its log as a STAFF line and, with its "console" module on, to the server
+//                        console / ContentLog file. AdminTools sends the same event.
 // A pack that is not installed simply never says hello, so its permissions and modules are not shown.
 //
 // Third-party packs can join too: send zc:registry_hello in the format above (one message per pack, at most 2048
@@ -18,6 +21,9 @@
 //   addons                                         Map addon -> { perms, modules } of every pack heard so far (this one too)
 //   requestHello()                                 ask every pack to say hello again
 //   openModules(addon, player)                     open that pack's modules menu for a player (here or in its own pack)
+//   audit(who, action, target?, detail?)           log a staff action (who: a player, or a name; undefined = Console)
+//   onAudit(fn)                                    Essentials only: take this pack's own audits directly (fn(player,
+//                                                  action, target, detail)) instead of through the script event
 import { world, system, CommandPermissionLevel } from "@minecraft/server";
 
 const HELLO = "zc:registry_hello";
@@ -76,6 +82,28 @@ export function announceModules(addon, command, open) {
 }
 export function requestHello() {
   system.run(() => { try { system.sendScriptEvent(REQUEST, ""); } catch { } });
+}
+
+// Staff actions. Essentials logs them; another pack sends them as the zc:audit script event. If Essentials has not said
+// hello (not installed), the pack writes the line to the server console itself, so it still reaches the ContentLog.
+const AUDIT = "zc:audit";
+let auditSink;
+export function onAudit(fn) { auditSink = fn; }
+const field = (v, max) => String(v ?? "").replace(/§./g, "").replace(/[|\n\r]/g, " ").slice(0, max);
+export function audit(who, action, target = "", detail = "") {
+  let name = "Console";
+  try { if (typeof who === "string") name = who; else if (who?.typeId === "minecraft:player") name = who.name; } catch { }
+  const tag = self.addon ? `[${self.addon}] ` : "";
+  const parts = [field(name, 64), field(tag + action, 120), field(target, 120), field(detail, 400)];
+  // always a tick later: commands and before-events run where script events cannot be sent
+  system.run(() => {
+    if (auditSink) { try { auditSink(...parts); } catch { } return; }
+    if (!addons.has("Essentials")) {
+      try { console.warn(`[${self.addon ?? "ZephyCube"}] STAFF ${parts[0]} ${parts[1]}${parts[2] ? ` -> ${parts[2]}` : ""}${parts[3] ? `: ${parts[3]}` : ""}`); } catch { }
+      return;
+    }
+    try { system.sendScriptEvent(AUDIT, parts.join("|")); } catch { }
+  });
 }
 
 function isDirector(p) {

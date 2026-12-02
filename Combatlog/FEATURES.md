@@ -1,4 +1,4 @@
-# Combatlog 1.3.1
+# Combatlog 1.4.0
 
 Combat timer, anti combat log and PvP / PvE days. Stable Script API only (`@minecraft/server` 2.8.0, `@minecraft/server-ui` 2.0.0). No other pack needed. The anti combat log features follow "Anti Combat Log" by GamerDos (rewritten for this pack, no code copied).
 
@@ -62,6 +62,9 @@ A separate module for servers with PvP days and PvE days, off by default. In the
 | `zc:pvpday_bypass` | Can hit and be hit on PvE days |
 | `zc:pvp_on` | The player turned PvP on for PvE days (set automatically) |
 | `zc:safezone_view` | Sees safezone outlines (set by `/zc:safezone show`) |
+
+## Staff log
+Staff actions (settings menu changes, module switches, safezones added or removed, items put on or taken off the blacklist, and players killed or banned for combat logging) are sent to Essentials as the `zc:audit` script event, so they show up as STAFF lines in its logs viewer and, with its `console` module on, in the server console and ContentLog file. Without Essentials the pack writes the same line to the server console itself (`[Combatlog] STAFF <who> ...`).
 
 ## Saved data
 World properties `wc:settings` (the settings), `wc:pending` (combat loggers waiting for their next join), `wc:zones` (safezones), `wc:blacklist` (item blacklist), `wc:bans` (combat log bans). Player property `zc:pvp` (PvP switch).

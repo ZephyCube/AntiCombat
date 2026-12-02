@@ -1,10 +1,10 @@
-import "./style.js";
+import { tagged } from "./style.js";
 import {
     world, system, EquipmentSlot, PlayerPermissionLevel, ItemStack,
     CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType
 } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
-import { announcePerms, announceModules } from "./registry.js";
+import { announcePerms, announceModules, audit } from "./registry.js";
 
 // Combatlog (formerly ZephyCube AntiCombat / ZephyCube Combat). Stable API only.
 //  Combat tag: hitting or being hit by another player (damage that went through) puts both in combat for
@@ -115,7 +115,7 @@ function isProtected(p) {
     const e = prot.get(p.id);
     return e !== undefined && Date.now() < e;
 }
-function say(p, text) { try { p.sendMessage(text); } catch { } }
+function say(p, text) { try { p.sendMessage(tagged(text)); } catch { } }
 const secs = (ms) => Math.max(0, Math.ceil(ms / 1000));
 const fmt = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 const throttle = new Map();
@@ -521,7 +521,8 @@ world.beforeEvents.playerLeave.subscribe(({ player }) => {
                 writePending(o);
             }
             if (S.banMinutes > 0) { const b = readBans(); b[id] = Date.now() + S.banMinutes * 60000; writeBans(b); }
-            try { world.sendMessage(`§c${name} logged out in combat and was ${S.banMinutes > 0 ? `killed and banned for ${fmt(S.banMinutes * 60)}` : "killed"}.`); } catch { }
+            audit(name, "logged out in combat", "", S.banMinutes > 0 ? `killed and banned for ${fmt(S.banMinutes * 60)}` : "killed");
+            try { world.sendMessage(tagged(`§c${name} logged out in combat and was ${S.banMinutes > 0 ? `killed and banned for ${fmt(S.banMinutes * 60)}` : "killed"}.`)); } catch { }
         });
     } catch { }
 });
@@ -659,7 +660,7 @@ async function pageZones(p) {
     S.safezones = v[0] === true;
     try { if (v[1] === true) p.addTag(TAG_ZONE_VIEW); else p.removeTag(TAG_ZONE_VIEW); } catch { }
     const i = Number(v[2]) - 1;
-    if (i >= 0 && i < zones.length) { const [z] = zones.splice(i, 1); saveZones(); say(p, `Safezone removed: ${zoneText(z, i)}.`); }
+    if (i >= 0 && i < zones.length) { const [z] = zones.splice(i, 1); saveZones(); audit(p, "removed a safezone", zoneText(z, i)); say(p, `Safezone removed: ${zoneText(z, i)}.`); }
     return true;
 }
 async function pageBlacklist(p) {
@@ -672,9 +673,9 @@ async function pageBlacklist(p) {
     if (v.length !== 3) return false;
     S.blacklist = v[0] === true;
     const add = String(v[1] ?? "").trim().toLowerCase();
-    if (add) { const id = add.includes(":") ? add : `minecraft:${add}`; if (!blacklist.includes(id)) { blacklist.push(id); saveBlacklist(); say(p, `${id} added to the item blacklist.`); } }
+    if (add) { const id = add.includes(":") ? add : `minecraft:${add}`; if (!blacklist.includes(id)) { blacklist.push(id); saveBlacklist(); audit(p, "blacklisted an item", id); say(p, `${id} added to the item blacklist.`); } }
     const i = Number(v[2]) - 1;
-    if (i >= 0 && i < blacklist.length && !add) { const [id] = blacklist.splice(i, 1); saveBlacklist(); say(p, `${id} removed from the item blacklist.`); }
+    if (i >= 0 && i < blacklist.length && !add) { const [id] = blacklist.splice(i, 1); saveBlacklist(); audit(p, "took an item off the blacklist", id); say(p, `${id} removed from the item blacklist.`); }
     return true;
 }
 const PAGES = [
@@ -692,8 +693,11 @@ async function openSettings(p) {
         for (const pg of PAGES) f.button(pg.name);
         const r = await showForm(p, f);
         if (!r || r.canceled || r.selection === undefined || !PAGES[r.selection]) return;
+        const old = JSON.parse(JSON.stringify(S));
         if (await PAGES[r.selection].open(p)) {
             saveSettings();
+            const diff = Object.keys(S).filter((k) => JSON.stringify(S[k]) !== JSON.stringify(old[k])).map((k) => `${k} ${JSON.stringify(old[k])} -> ${JSON.stringify(S[k])}`);
+            if (diff.length) audit(p, "changed combat settings", PAGES[r.selection].name, diff.join(", "));
             if (!S.combat) for (const q of world.getAllPlayers()) if (combat.has(q.id)) endCombat(q, false);
             say(p, `Combat settings saved (${PAGES[r.selection].name}).`);
         }
@@ -755,6 +759,7 @@ system.beforeEvents.startup.subscribe((init) => {
             saveSettings();
             if (!S.combat) for (const q of world.getAllPlayers()) if (combat.has(q.id)) endCombat(q, false);
         });
+        audit(src ?? origin.initiator, `turned Combatlog module ${s}`, m.key);
         return ok(`Combat: ${m.key} is now ${onOff(s === "on")}.`);
     });
 
@@ -825,6 +830,7 @@ system.beforeEvents.startup.subscribe((init) => {
             if (!["pvp", "build", "both"].includes(k)) return fail("The kind is pvp, build or both.");
             const z = { d: dimId, a: fl(from), b: fl(to), pvp: k !== "build", build: k !== "pvp" };
             system.run(() => { zones.push(z); saveZones(); });
+            audit(src ?? origin.initiator, "added a safezone", zoneText(z, zones.length));
             return ok(`Safezone added: ${zoneText(z, zones.length)}.`);
         }
         if (a === "remove") {
@@ -837,6 +843,7 @@ system.beforeEvents.startup.subscribe((init) => {
             if (j < 0) return fail("No safezone there.");
             const text = zoneText(zones[j], j);
             system.run(() => { zones.splice(j, 1); saveZones(); });
+            audit(src ?? origin.initiator, "removed a safezone", text);
             return ok(`Safezone removed: ${text}.`);
         }
         if (a === "show") {
@@ -865,6 +872,7 @@ system.beforeEvents.startup.subscribe((init) => {
             if (a === "remove") blacklist = blacklist.filter((x) => x !== id);
             saveBlacklist();
         });
+        audit(origin.sourceEntity ?? origin.initiator, a === "add" ? "blacklisted an item" : "took an item off the blacklist", id);
         return ok(`${id} ${a === "add" ? "added to" : "removed from"} the item blacklist.`);
     });
 });
